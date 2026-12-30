@@ -2371,11 +2371,11 @@ def subscription_command(message):
         f"Package: <b>{package}</b>\n"
         f"Expires: <b>{expires}</b>\n"
         f"Status: <b>{'Active' if active else 'Inactive'}</b>"
-    )
-
- def configure_bot_commands():
+    
+        
+def configure_bot_commands(): 
     try:
-        bot.set_my_commands(
+     bot.set_my_commands(
             [
                 types.BotCommand("start", "Start Tweek CC"),
                 types.BotCommand("menu", "Open main menu"),
