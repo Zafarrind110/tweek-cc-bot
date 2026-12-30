@@ -626,8 +626,7 @@ def feature_handler(command, feature):
         elif command == "info":
             user_info(message)
 
-            elif command == "3d_secure_card_lookup":
-        card_lookup(message)
+    elif command == "3d_secure_card_lookup":
 
     elif command == "2d_non_vbv_lookup":
         card_lookup(message)
