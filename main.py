@@ -2371,6 +2371,7 @@ def subscription_command(message):
         f"Package: <b>{package}</b>\n"
         f"Expires: <b>{expires}</b>\n"
         f"Status: <b>{'Active' if active else 'Inactive'}</b>"
+    )
     
         
 def configure_bot_commands(): 
