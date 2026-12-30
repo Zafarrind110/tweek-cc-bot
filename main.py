@@ -1,3 +1,4 @@
+
 import os
 import re
 import io
@@ -10,6 +11,7 @@ import telebot
 from datetime import datetime, timedelta
 from flask import Flask
 from telebot import types
+from threading import Thread
 
 # ==================================================
 # T W E E K CC BOT
@@ -60,7 +62,8 @@ if len(FEATURES) != 13:
 
 def slug(name):
     return re.sub(
-        r"_+", "_",
+        r"_+",
+        "_",
         re.sub(r"[^a-z0-9]+", "_", name.lower())
     ).strip("_")[:32]
 
@@ -74,7 +77,6 @@ for name in FEATURES:
         raise RuntimeError("Duplicate or invalid feature command.")
 
     COMMANDS[cmd] = name
-
 
 # ==================================================
 # PACKAGES
@@ -100,7 +102,6 @@ PACKAGES = {
         "features": 13
     }
 }
-
 
 # ==================================================
 # PAYMENT WALLETS
@@ -138,7 +139,6 @@ PAYMENTS = {
 }
 
 CRYPTO_AMOUNTS = {}
-
 
 # ==================================================
 # LANGUAGES
@@ -182,7 +182,6 @@ LANGUAGES = {
     "sw": "Swahili",
     "fil": "Filipino"
 }
-
 
 # ==================================================
 # DATABASE
@@ -245,12 +244,50 @@ def init_db():
     )
     """)
 
+    # Persistent crypto amounts
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS crypto_amounts (
+        package TEXT,
+        method TEXT,
+        amount TEXT,
+        PRIMARY KEY (package, method)
+    )
+    """)
+
+    # Editable welcome message
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS bot_settings (
+        setting_key TEXT PRIMARY KEY,
+        setting_value TEXT
+    )
+    """)
+
+    # Admin-managed quick messages
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS quick_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT,
+        message TEXT
+    )
+    """)
+
+    cur.execute("""
+    INSERT OR IGNORE INTO bot_settings
+    (setting_key, setting_value)
+    VALUES (?, ?)
+    """, (
+        "welcome_message",
+        "🔥 <b>We're Back Again!</b>\n\n"
+        "Welcome to <b>Tweek CC</b> 😎\n\n"
+        "All tools. All features. One place.\n\n"
+        "🚀 Let's get started!"
+    ))
+
     con.commit()
     con.close()
 
 
 init_db()
-
 
 # ==================================================
 # USER STATE
@@ -258,18 +295,17 @@ init_db()
 
 STATES = {}
 
-
-def is_admin(uid):
-    return uid == ADMIN_ID
-
+# ==================================================
+# USER FUNCTIONS
+# ==================================================
 
 def save_user(user):
     con = connect()
 
     con.execute("""
     INSERT OR IGNORE INTO users
-    (user_id, username, first_name, joined)
-    VALUES (?, ?, ?, ?)
+    (user_id, username, first_name, language, joined)
+    VALUES (?, ?, ?, 'en', ?)
     """, (
         user.id,
         user.username or "",
@@ -291,12 +327,12 @@ def save_user(user):
     con.close()
 
 
-def get_language(uid):
+def get_language(user_id):
     con = connect()
 
     row = con.execute(
         "SELECT language FROM users WHERE user_id=?",
-        (uid,)
+        (user_id,)
     ).fetchone()
 
     con.close()
@@ -304,153 +340,442 @@ def get_language(uid):
     return row[0] if row else "en"
 
 
-def get_subscription(uid):
+def is_admin(user_id):
+    return int(user_id) == int(ADMIN_ID)
+
+
+def get_subscription(user_id):
+    con = connect()
+
+    row = con.execute("""
+    SELECT package
+    FROM subscriptions
+    WHERE user_id=? AND active=1
+    """, (user_id,)).fetchone()
+
+    con.close()
+
+    if not row:
+        return None
+
+    return row[0]
+
+
+def has_access(user_id, command):
+    if is_admin(user_id):
+        return True
+
+    package = get_subscription(user_id)
+
+    if not package or package not in PACKAGES:
+        return False
+
+    if command not in COMMANDS:
+        return False
+
+    feature_index = list(COMMANDS.keys()).index(command)
+
+    return feature_index < PACKAGES[package]["features"]
+
+
+def get_welcome_message():
+    con = connect()
+
+    row = con.execute("""
+    SELECT setting_value
+    FROM bot_settings
+    WHERE setting_key='welcome_message'
+    """).fetchone()
+
+    con.close()
+
+    if row:
+        return row[0]
+
+    return "🔥 <b>We're Back Again!</b>\n\nWelcome to <b>Tweek CC</b> 😎\n\nAll tools. All features. One place.\n\n🚀 Let's get started!"
+
+
+# ==================================================
+# MAIN KEYBOARD
+# ==================================================
+
+def main_keyboard():
+    kb = types.ReplyKeyboardMarkup(
+        resize_keyboard=True
+    )
+
+    kb.row(
+        types.KeyboardButton("Start Tweek CC"),
+        types.KeyboardButton("Open main menu")
+    )
+
+    return kb
+
+
+# ==================================================
+# FEATURE KEYBOARD
+# ==================================================
+
+def features_keyboard():
+    kb = types.InlineKeyboardMarkup(
+        row_width=2
+    )
+
+    for command, name in COMMANDS.items():
+        kb.add(
+            types.InlineKeyboardButton(
+                name,
+                callback_data="feature:" + command
+            )
+        )
+
+    return kb
+
+
+# ==================================================
+# MAIN MENU KEYBOARD
+# ==================================================
+
+def main_menu_keyboard():
+    kb = types.InlineKeyboardMarkup(
+        row_width=2
+    )
+
+    buttons = [
+        ("Browse packages", "menu:packages"),
+        ("Payment options", "menu:payment"),
+        ("Manage subscriptions", "menu:subscriptions"),
+        ("Latest updates", "menu:updates"),
+        ("Customer support", "menu:support"),
+        ("Change language", "menu:language"),
+        ("Get help", "menu:help")
+    ]
+
+    for label, callback in buttons:
+        kb.add(
+            types.InlineKeyboardButton(
+                label,
+                callback_data=callback
+            )
+        )
+
+    return kb
+
+
+# ==================================================
+# PACKAGES KEYBOARD
+# ==================================================
+
+def packages_keyboard():
+    kb = types.InlineKeyboardMarkup(
+        row_width=1
+    )
+
+    for key, package in PACKAGES.items():
+        kb.add(
+            types.InlineKeyboardButton(
+                f"{package['name']} - {package['price']}",
+                callback_data="package:" + key
+            )
+        )
+
+    return kb
+
+
+# ==================================================
+# PAYMENT KEYBOARD
+# ==================================================
+
+def payment_keyboard():
+    kb = types.InlineKeyboardMarkup(
+        row_width=2
+    )
+
+    for key, value in PAYMENTS.items():
+        kb.add(
+            types.InlineKeyboardButton(
+                value[0],
+                callback_data="paymethod:" + key
+            )
+        )
+
+    return kb
+
+
+# ==================================================
+# ADMIN MENU
+# ==================================================
+
+def admin_menu():
+    kb = types.InlineKeyboardMarkup(
+        row_width=2
+    )
+
+    buttons = [
+        ("Users", "admin:users"),
+        ("Payments", "admin:payments"),
+        ("Subscriptions", "admin:subs"),
+        ("Updates", "admin:updates"),
+        ("Edit Welcome", "admin:welcome"),
+        ("Quick Messages", "admin:quick")
+    ]
+
+    for label, callback in buttons:
+        kb.add(
+            types.InlineKeyboardButton(
+                label,
+                callback_data=callback
+            )
+        )
+
+    return kb
+
+
+# ==================================================
+# START COMMAND
+# ==================================================
+
+@bot.message_handler(commands=["start"])
+def start_command(message):
+    save_user(message.from_user)
+
+    welcome = get_welcome_message()
+
+    bot.send_message(
+        message.chat.id,
+        welcome,
+        reply_markup=main_keyboard()
+    )
+
+    bot.send_message(
+        message.chat.id,
+        "<b>Available Features</b>\n\n"
+        "Choose a feature below:",
+        reply_markup=features_keyboard()
+    )
+
+
+# ==================================================
+# START BUTTON
+# ==================================================
+
+@bot.message_handler(
+    func=lambda m: m.text == "Start Tweek CC"
+)
+def start_button(message):
+    start_command(message)
+
+
+# ==================================================
+# OPEN MAIN MENU BUTTON
+# ==================================================
+
+@bot.message_handler(
+    func=lambda m: m.text == "Open main menu"
+)
+def open_main_menu(message):
+    bot.send_message(
+        message.chat.id,
+        "<b>Tweek CC — Main Menu</b>\n\n"
+        "Choose an option:",
+        reply_markup=main_menu_keyboard()
+    )
+
+
+# ==================================================
+# MENU COMMAND
+# ==================================================
+
+@bot.message_handler(commands=["menu"])
+def menu_command(message):
+    open_main_menu(message)
+
+
+# ==================================================
+# MAIN MENU CALLBACKS
+# ==================================================
+
+@bot.callback_query_handler(
+    func=lambda c: c.data.startswith("menu:")
+)
+def main_menu_callback(call):
+    action = call.data.split(":", 1)[1]
+
+    bot.answer_callback_query(call.id)
+
+    if action == "packages":
+        bot.send_message(
+            call.message.chat.id,
+            "<b>Browse Packages</b>",
+            reply_markup=packages_keyboard()
+        )
+
+    elif action == "payment":
+        bot.send_message(
+            call.message.chat.id,
+            "Please select a package first:",
+            reply_markup=packages_keyboard()
+        )
+
+    elif action == "subscriptions":
+        package = get_subscription(call.from_user.id)
+
+        if not package:
+            bot.send_message(
+                call.message.chat.id,
+                "You currently have no active subscription.",
+                reply_markup=packages_keyboard()
+            )
+        else:
+            con = connect()
+
+            row = con.execute(
+                "SELECT expires FROM subscriptions WHERE user_id=?",
+                (call.from_user.id,)
+            ).fetchone()
+
+            con.close()
+
+            expiry = row[0] if row else "Unknown"
+
+            bot.send_message(
+                call.message.chat.id,
+                "<b>Your Subscription</b>\n\n"
+                f"Package: {package.title()}\n"
+                f"Expiry: {expiry}"
+            )
+
+    elif action == "updates":
+        show_updates_for_user(call.message)
+
+    elif action == "support":
+        STATES[call.from_user.id] = {
+            "step": "support"
+        }
+
+        bot.send_message(
+            call.message.chat.id,
+            "Send your support message."
+        )
+
+    elif action == "language":
+        bot.send_message(
+            call.message.chat.id,
+            "<b>Select Your Language</b>",
+            reply_markup=language_keyboard()
+        )
+
+    elif action == "help":
+        bot.send_message(
+            call.message.chat.id,
+            "<b>Tweek CC Help</b>\n\n"
+            "Use the feature buttons to access available tools.\n"
+            "Use Open main menu for packages, payments, "
+            "subscriptions, updates, support and language."
+        )
+
+
+# ==================================================
+# FEATURE BUTTON CALLBACK
+# ==================================================
+
+@bot.callback_query_handler(
+    func=lambda c: c.data.startswith("feature:")
+)
+def feature_callback(call):
+    command = call.data.split(":", 1)[1]
+
+    if command not in COMMANDS:
+        bot.answer_callback_query(
+            call.id,
+            "Feature not found."
+        )
+        return
+
+    if not has_access(call.from_user.id, command):
+        bot.answer_callback_query(
+            call.id,
+            "This feature requires an active package.",
+            show_alert=True
+        )
+        return
+
+    bot.answer_callback_query(
+        call.id,
+        "Command: /" + command
+    )
+
+    bot.send_message(
+        call.message.chat.id,
+        f"<b>{COMMANDS[command]}</b>\n\n"
+        f"Use command: <code>/{command}</code>"
+    )
+
+# ==================================================
+# SUBSCRIPTION ACCESS CHECK
+# ==================================================
+
+def get_subscription(user_id):
     con = connect()
 
     row = con.execute("""
     SELECT package, expires, active
     FROM subscriptions
     WHERE user_id=?
-    """, (uid,)).fetchone()
-
-    con.close()
+    """, (user_id,)).fetchone()
 
     if not row or not row[2]:
+        con.close()
         return None
 
     try:
         expiry = datetime.fromisoformat(row[1])
 
         if expiry <= datetime.utcnow():
-            con = connect()
-
             con.execute(
                 "UPDATE subscriptions SET active=0 WHERE user_id=?",
-                (uid,)
+                (user_id,)
             )
-
             con.commit()
             con.close()
-
             return None
 
-    except Exception:
+    except (ValueError, TypeError):
+        con.close()
         return None
 
+    con.close()
     return row[0]
 
 
-def has_access(uid, feature):
-    if is_admin(uid):
+def has_access(user_id, feature):
+    if is_admin(user_id):
         return True
 
-    package = get_subscription(uid)
+    package = get_subscription(user_id)
 
-    if not package:
+    if not package or package not in PACKAGES:
         return False
 
-    limit = PACKAGES[package]["features"]
-
-    return FEATURES.index(feature) < limit
-    # ==================================================
-# KEYBOARDS
-# ==================================================
-
-def main_keyboard():
-    kb = types.ReplyKeyboardMarkup(resize_keyboard=True)
-
-    kb.row("Packages", "Language")
-    kb.row("Payment", "Subscription")
-    kb.row("Support", "Info")
-
-    return kb
-
-
-def features_keyboard():
-    kb = types.InlineKeyboardMarkup(row_width=2)
-
-    for command, name in COMMANDS.items():
-        kb.add(types.InlineKeyboardButton(
-            name,
-            callback_data="feature:" + command
-        ))
-
-    return kb
-
-
-def packages_keyboard():
-    kb = types.InlineKeyboardMarkup()
-
-    for key, package in PACKAGES.items():
-        kb.add(types.InlineKeyboardButton(
-            f"{package['name']} - {package['price']}",
-            callback_data="package:" + key
-        ))
-
-    return kb
-
-
-def payment_keyboard():
-    kb = types.InlineKeyboardMarkup(row_width=2)
-
-    for key, value in PAYMENTS.items():
-        kb.add(types.InlineKeyboardButton(
-            value[0],
-            callback_data="method:" + key
-        ))
-
-    return kb
-
-
-def admin_menu():
-    kb = types.InlineKeyboardMarkup(row_width=2)
-
-    kb.add(
-        types.InlineKeyboardButton(
-            "Pending Payments",
-            callback_data="admin:payments"
-        ),
-        types.InlineKeyboardButton(
-            "Users Count",
-            callback_data="admin:users"
+    # Accept either command name or feature name
+    if feature in COMMANDS:
+        command = feature
+    else:
+        command = next(
+            (
+                cmd for cmd, name in COMMANDS.items()
+                if name == feature
+            ),
+            None
         )
-    )
 
-    kb.add(
-        types.InlineKeyboardButton(
-            "Subscriptions",
-            callback_data="admin:subs"
-        ),
-        types.InlineKeyboardButton(
-            "Updates",
-            callback_data="admin:updates"
-        )
-    )
+    if command is None:
+        return False
 
-    return kb
+    feature_commands = list(COMMANDS.keys())
+    feature_index = feature_commands.index(command)
 
-
-# ==================================================
-# START
-# ==================================================
-
-@bot.message_handler(commands=["start"])
-def start(message):
-    save_user(message.from_user)
-
-    bot.send_message(
-        message.chat.id,
-        "<b>Welcome to Tweek CC Bot</b>\n\n"
-        "Select an option below.",
-        reply_markup=main_keyboard()
-    )
-
-    bot.send_message(
-        message.chat.id,
-        "<b>Available Features</b>\n"
-        "Select a feature or use its slash command.",
-        reply_markup=features_keyboard()
-    )
+    return feature_index < PACKAGES[package]["features"]
 
 
 # ==================================================
@@ -503,7 +828,7 @@ def user_info(message):
         f"Bot Registration: {row[0] if row else '-'}\n"
         f"Package: {package or 'Free'}\n"
         f"Expiry: {expiry}\n"
-        f"Account Status: Active\n"
+        "Account Status: Active"
     )
 
     bot.send_message(message.chat.id, text)
@@ -514,7 +839,7 @@ def user_info(message):
 # ==================================================
 
 def bin_lookup(message):
-    parts = message.text.split()
+    parts = (message.text or "").split()
 
     if len(parts) < 2:
         bot.reply_to(
@@ -575,7 +900,7 @@ def bin_lookup(message):
 
 
 # ==================================================
-# MASS CC CHECKER - TXT FILE
+# MASS CC CHECKER - BIN PREFIX TXT FILE
 # ==================================================
 
 def mass_cc_checker(message):
@@ -587,7 +912,9 @@ def mass_cc_checker(message):
         )
         return
 
-    if not message.document.file_name.lower().endswith(".txt"):
+    filename = message.document.file_name or ""
+
+    if not filename.lower().endswith(".txt"):
         bot.reply_to(message, "Only TXT files are supported.")
         return
 
@@ -598,15 +925,15 @@ def mass_cc_checker(message):
         )
         return
 
-    file_info = bot.get_file(message.document.file_id)
-    downloaded = bot.download_file(file_info.file_path)
-
     try:
+        file_info = bot.get_file(message.document.file_id)
+        downloaded = bot.download_file(file_info.file_path)
         content = downloaded.decode("utf-8")
-    except UnicodeDecodeError:
+
+    except Exception:
         bot.reply_to(
             message,
-            "Please upload a UTF-8 TXT file."
+            "Unable to read this file. Please upload a UTF-8 TXT file."
         )
         return
 
@@ -623,7 +950,7 @@ def mass_cc_checker(message):
     if not bins:
         bot.reply_to(
             message,
-            "No valid 6–8 digit BINs found."
+            "No valid 6–8 digit BIN prefixes found."
         )
         return
 
@@ -672,14 +999,17 @@ def mass_cc_checker(message):
         + "\n".join(results)
     )
 
-    file = io.BytesIO(output.encode("utf-8"))
-    file.name = "mass_card_checker_results.txt"
+    result_file = io.BytesIO(output.encode("utf-8"))
+    result_file.name = "mass_card_checker_results.txt"
 
     bot.send_document(
         message.chat.id,
-        file,
-      caption="Mass Cc Checker Lookup Results")
-    # ==================================================
+        result_file,
+        caption="Mass BIN Lookup Results"
+    )
+
+
+# ==================================================
 # FEATURE COMMAND HANDLERS
 # ==================================================
 
@@ -688,7 +1018,7 @@ def feature_handler(command, feature):
     def handler(message):
         save_user(message.from_user)
 
-        if not has_access(message.from_user.id, feature):
+        if not has_access(message.from_user.id, command):
             bot.reply_to(
                 message,
                 "An active package is required for this feature.",
@@ -705,34 +1035,34 @@ def feature_handler(command, feature):
         elif command == "3d_secure_card_lookup":
             bot.reply_to(
                 message,
-                "Public Card information only.\n"
-                "Live 3D Secure verification is available."
+                "3D Secure information is not verified here.\n"
+                "Only public BIN/IIN metadata lookup is supported."
             )
 
         elif command == "2d_non_vbv_card_lookup":
             bot.reply_to(
                 message,
-                "Public Card information .\n"
-                "Payment capability testing is  available."
+                "Only public BIN/IIN metadata is supported.\n"
+                "Live card testing is not available."
             )
 
         elif command == "mass_cc_checker":
             mass_cc_checker(message)
 
-        elif command == "stripe_auth_card_":
+        elif command == "stripe_auth_card":
             bot.reply_to(
                 message,
                 "Stripe Test selected.\n\n"
-                "Only official Stripe test data and a configured "
-                "Stripe account can be used here."
+                "This feature is reserved for official Stripe "
+                "sandbox testing only."
             )
 
-        elif command == "braintree_charge_$1":
+        elif command == "braintree_b3_charge_1":
             bot.reply_to(
                 message,
-                "Braintree Charge $1 selected.\n\n"
-                "Only official Braintree test data and a configured "
-                "sandbox account can be used here."
+                "Braintree Test selected.\n\n"
+                "This feature is reserved for official Braintree "
+                "sandbox testing only."
             )
 
         elif command == "plan_upgrade_to_vip":
@@ -759,48 +1089,9 @@ for command, feature in COMMANDS.items():
         feature_handler(command, feature)
     )
 
-
 # ==================================================
-# FEATURE MENU CALLBACK
+# PACKAGE SELECTION
 # ==================================================
-
-@bot.callback_query_handler(
-    func=lambda c: c.data.startswith("feature:")
-)
-def feature_menu_callback(call):
-
-    command = call.data.split(":", 1)[1]
-    feature = COMMANDS.get(command)
-
-    if not feature:
-        bot.answer_callback_query(
-            call.id,
-            "Feature not found."
-        )
-        return
-
-    bot.answer_callback_query(call.id)
-
-    bot.send_message(
-        call.message.chat.id,
-        f"<b>{feature}</b>\n\n"
-        f"Command: <code>/{command}</code>\n\n"
-        "Use this command to open the feature.")
-    # ==================================================
-# PACKAGE MENU
-# ==================================================
-
-@bot.message_handler(func=lambda m: m.text == "Packages")
-def packages_menu(message):
-    bot.send_message(
-        message.chat.id,
-        "<b>Available Packages</b>\n\n"
-        "Gold: 1 Month | $30 | 8 Features\n"
-        "Platinum: 6 Months | $120 | 12 Features\n"
-        "Diamond: 1 Year | $200 | 13 Features",
-        reply_markup=packages_keyboard()
-    )
-
 
 @bot.callback_query_handler(
     func=lambda c: c.data.startswith("package:")
@@ -813,7 +1104,7 @@ def choose_package(call):
         return
 
     STATES[call.from_user.id] = {
-        "step": "method",
+        "step": "payment_method",
         "package": package
     }
 
@@ -821,56 +1112,109 @@ def choose_package(call):
 
     bot.send_message(
         call.message.chat.id,
-        "Choose your payment network:",
+        f"<b>{PACKAGES[package]['name']} Package</b>\n\n"
+        f"Price: {PACKAGES[package]['price']}\n"
+        f"Duration: {PACKAGES[package]['days']} days\n\n"
+        "Select your payment network:",
         reply_markup=payment_keyboard()
     )
 
 
 # ==================================================
-# CRYPTO PAYMENT
+# GET CRYPTO AMOUNT FROM DATABASE
+# ==================================================
+
+def get_crypto_amount(package, method):
+    con = connect()
+
+    row = con.execute("""
+    SELECT amount
+    FROM crypto_amounts
+    WHERE package=? AND method=?
+    """, (package, method)).fetchone()
+
+    con.close()
+
+    return row[0] if row else None
+
+
+# ==================================================
+# SAVE CRYPTO AMOUNT
+# ==================================================
+
+def save_crypto_amount(package, method, amount):
+    con = connect()
+
+    con.execute("""
+    INSERT OR REPLACE INTO crypto_amounts
+    (package, method, amount)
+    VALUES (?, ?, ?)
+    """, (package, method, amount))
+
+    con.commit()
+    con.close()
+
+
+# ==================================================
+# SELECT PAYMENT NETWORK
 # ==================================================
 
 @bot.callback_query_handler(
-    func=lambda c: c.data.startswith("method:")
+    func=lambda c: c.data.startswith("paymethod:")
 )
 def choose_payment_method(call):
-    method = call.data.split(":", 1)[1]
     uid = call.from_user.id
+
     state = STATES.get(uid)
 
-    if not state or state.get("step") != "method":
+    if not state or state.get("step") != "payment_method":
         bot.answer_callback_query(
             call.id,
-            "Please select a package first."
+            "Please select a package first.",
+            show_alert=True
         )
         return
 
+    method = call.data.split(":", 1)[1]
+    package = state["package"]
+
     if method not in PAYMENTS:
-        bot.answer_callback_query(call.id, "Invalid method.")
+        bot.answer_callback_query(call.id, "Invalid network.")
         return
 
-    package = state["package"]
-    amount = CRYPTO_AMOUNTS.get((package, method))
+    amount = get_crypto_amount(package, method)
 
     if not amount:
-        bot.answer_callback_query(call.id)
+        bot.answer_callback_query(
+            call.id,
+            "Amount not configured.",
+            show_alert=True
+        )
 
         bot.send_message(
             call.message.chat.id,
             "Admin has not configured the crypto amount "
-            "for this network."
+            "for this network and package yet."
         )
         return
 
-    name, wallet = PAYMENTS[method]
+    network_name, wallet = PAYMENTS[method]
+
+    bot.answer_callback_query(call.id)
 
     text = (
-        f"<b>{PACKAGES[package]['name']} Package</b>\n"
-        f"Network: {name}\n"
+        "<b>Payment Details</b>\n\n"
+        f"Package: {PACKAGES[package]['name']}\n"
+        f"Network: {network_name}\n"
         f"Amount: <code>{amount}</code>\n\n"
-        f"Wallet:\n<code>{wallet}</code>\n\n"
-        "Send the payment proof or transaction hash here.\n"
-        "Access is activated only after Admin approval."
+        f"Wallet Address:\n<code>{wallet}</code>\n\n"
+        "Send the exact amount using the selected network.\n"
+        "Then send your transaction ID or payment proof here."
+    )
+
+    bot.send_message(
+        call.message.chat.id,
+        text
     )
 
     try:
@@ -878,21 +1222,19 @@ def choose_payment_method(call):
         image = io.BytesIO()
         qr.save(image, format="PNG")
         image.seek(0)
+        image.name = "payment_qr.png"
 
         bot.send_photo(
             call.message.chat.id,
             image,
-            caption=text
+            caption=f"{network_name} Wallet QR"
         )
 
     except Exception:
-        bot.send_message(
-            call.message.chat.id,
-            text
-        )
+        logging.exception("QR generation failed.")
 
     STATES[uid] = {
-        "step": "proof",
+        "step": "payment_proof",
         "package": package,
         "method": method,
         "amount": amount
@@ -900,14 +1242,14 @@ def choose_payment_method(call):
 
 
 # ==================================================
-# PAYMENT PROOF / TRANSACTION HASH
+# RECEIVE PAYMENT PROOF
 # ==================================================
 
 @bot.message_handler(
-    content_types=["text", "photo"],
+    content_types=["text", "photo", "document"],
     func=lambda m: (
         m.from_user.id in STATES
-        and STATES[m.from_user.id].get("step") == "proof"
+        and STATES[m.from_user.id].get("step") == "payment_proof"
     )
 )
 def receive_payment_proof(message):
@@ -917,28 +1259,32 @@ def receive_payment_proof(message):
     if not state:
         return
 
-    if message.photo:
-        proof = message.photo[-1].file_id
-
-    elif message.text:
+    if message.text:
         proof = message.text.strip()
 
-        if len(proof) < 8:
-            bot.reply_to(
-                message,
-                "Please send a valid transaction hash or payment proof."
-            )
-            return
+    elif message.photo:
+        proof = message.photo[-1].file_id
+
+    elif message.document:
+        proof = message.document.file_id
 
     else:
+        bot.reply_to(
+            message,
+            "Send a transaction ID, screenshot or proof document."
+        )
+        return
+
+    if len(proof) > 1000:
+        bot.reply_to(message, "Proof is too long.")
         return
 
     con = connect()
 
-    con.execute("""
+    cursor = con.execute("""
     INSERT INTO payments
-    (user_id, package, method, amount, proof, created)
-    VALUES (?, ?, ?, ?, ?, ?)
+    (user_id, package, method, amount, proof, status, created)
+    VALUES (?, ?, ?, ?, ?, 'pending', ?)
     """, (
         uid,
         state["package"],
@@ -948,6 +1294,8 @@ def receive_payment_proof(message):
         datetime.utcnow().isoformat()
     ))
 
+    payment_id = cursor.lastrowid
+
     con.commit()
     con.close()
 
@@ -955,56 +1303,133 @@ def receive_payment_proof(message):
 
     bot.reply_to(
         message,
-        "Payment proof submitted successfully.\n"
-        "Your request is pending Admin review."
+        "<b>Payment Submitted!</b>\n\n"
+        f"Payment ID: <code>{payment_id}</code>\n"
+        "Your payment is pending admin review."
     )
 
-    bot.send_message(
-        ADMIN_ID,
-        "<b>New Payment Request</b>\n\n"
-        f"User ID: <code>{uid}</code>\n"
-        f"Package: {state['package']}\n"
-        f"Method: {state['method']}\n"
-        f"Amount: {state['amount']}\n"
-        f"Proof: {proof}"
-    )
-
-
-# ==================================================
-# SUBSCRIPTION MENU
-# ==================================================
-
-@bot.message_handler(
-    func=lambda m: m.text == "Subscription"
-)
-def subscription_menu(message):
-    package = get_subscription(message.from_user.id)
-
-    if not package:
+    try:
         bot.send_message(
-            message.chat.id,
-            "You currently have no active subscription.",
-            reply_markup=packages_keyboard()
+            ADMIN_ID,
+            "<b>New Payment Submission</b>\n\n"
+            f"Payment ID: {payment_id}\n"
+            f"User ID: <code>{uid}</code>\n"
+            f"Package: {state['package']}\n"
+            f"Network: {state['method']}\n"
+            f"Amount: {state['amount']}\n"
+            f"Proof: {proof}\n\n"
+            f"Review using /admin"
         )
+
+        if message.photo:
+            bot.send_photo(
+                ADMIN_ID,
+                message.photo[-1].file_id,
+                caption=f"Payment proof #{payment_id}"
+            )
+
+        elif message.document:
+            bot.send_document(
+                ADMIN_ID,
+                message.document.file_id,
+                caption=f"Payment proof #{payment_id}"
+            )
+
+    except Exception:
+        logging.exception("Admin payment notification failed.")
+
+
+# ==================================================
+# ADMIN SET CRYPTO AMOUNT
+# ==================================================
+
+@bot.message_handler(commands=["setamount"])
+def set_crypto_amount(message):
+    if not is_admin(message.from_user.id):
+        return
+
+    parts = (message.text or "").split()
+
+    if len(parts) != 4:
+        bot.reply_to(
+            message,
+            "Format:\n"
+            "/setamount gold BTC 0.0005\n\n"
+            "Packages: gold, platinum, diamond\n"
+            "Networks: BTC, USDT_TRC20, USDT_BEP20, "
+            "USDT_ERC20, USDC_BEP20, SOL, TRX"
+        )
+        return
+
+    package = parts[1].lower()
+    method = parts[2].upper()
+    amount = parts[3]
+
+    if package not in PACKAGES:
+        bot.reply_to(message, "Invalid package.")
+        return
+
+    if method not in PAYMENTS:
+        bot.reply_to(message, "Invalid payment network.")
+        return
+
+    if not re.fullmatch(r"\d+(\.\d{1,8})?", amount):
+        bot.reply_to(message, "Invalid amount.")
+        return
+
+    if float(amount) <= 0:
+        bot.reply_to(message, "Amount must be greater than zero.")
+        return
+
+    save_crypto_amount(package, method, amount)
+
+    bot.reply_to(
+        message,
+        "<b>Payment Amount Saved!</b>\n\n"
+        f"Package: {package.title()}\n"
+        f"Network: {method}\n"
+        f"Amount: {amount}\n\n"
+        "This amount will remain saved after bot restart."
+    )
+
+
+# ==================================================
+# ADMIN VIEW CRYPTO AMOUNTS
+# ==================================================
+
+@bot.message_handler(commands=["amounts"])
+def view_crypto_amounts(message):
+    if not is_admin(message.from_user.id):
         return
 
     con = connect()
 
-    row = con.execute(
-        "SELECT expires FROM subscriptions WHERE user_id=?",
-        (message.from_user.id,)
-    ).fetchone()
+    rows = con.execute("""
+    SELECT package, method, amount
+    FROM crypto_amounts
+    ORDER BY package, method
+    """).fetchall()
 
     con.close()
 
-    expiry = row[0] if row else "Unknown"
+    if not rows:
+        bot.reply_to(
+            message,
+            "No payment amounts configured yet."
+        )
+        return
 
-    bot.send_message(
-        message.chat.id,
-        "<b>Your Subscription</b>\n\n"
-        f"Package: {package.title()}\n"
-        f"Expiry: {expiry}")
-    # ==================================================
+    output = "<b>Configured Payment Amounts</b>\n\n"
+
+    for package, method, amount in rows:
+        output += (
+            f"{package.title()} | {method}\n"
+            f"Amount: <code>{amount}</code>\n\n"
+        )
+
+    bot.send_message(message.chat.id, output)
+
+# ==================================================
 # LANGUAGE MENU
 # ==================================================
 
@@ -1012,21 +1437,14 @@ def language_keyboard():
     kb = types.InlineKeyboardMarkup(row_width=3)
 
     for code, name in LANGUAGES.items():
-        kb.add(types.InlineKeyboardButton(
-            name,
-            callback_data="lang:" + code
-        ))
+        kb.add(
+            types.InlineKeyboardButton(
+                name,
+                callback_data="lang:" + code
+            )
+        )
 
     return kb
-
-
-@bot.message_handler(func=lambda m: m.text == "Language")
-def language_menu(message):
-    bot.send_message(
-        message.chat.id,
-        "<b>Select Your Language</b>",
-        reply_markup=language_keyboard()
-    )
 
 
 @bot.callback_query_handler(
@@ -1058,27 +1476,12 @@ def change_language(call):
 
 
 # ==================================================
-# PAYMENT BUTTON
-# ==================================================
-
-@bot.message_handler(func=lambda m: m.text == "Payment")
-def payment_menu(message):
-    bot.send_message(
-        message.chat.id,
-        "Please select a package first:",
-        reply_markup=packages_keyboard()
-    )
-
-
-# ==================================================
 # SUPPORT
 # ==================================================
 
 @bot.message_handler(commands=["support"])
 def support_command(message):
-    STATES[message.from_user.id] = {
-        "step": "support"
-    }
+    STATES[message.from_user.id] = {"step": "support"}
 
     bot.send_message(
         message.chat.id,
@@ -1122,20 +1525,45 @@ def receive_support(message):
         ADMIN_ID,
         "<b>New Support Request</b>\n\n"
         f"User ID: <code>{uid}</code>\n"
-        f"Message: {support_message}"
+        f"Message: {support_message}\n\n"
+        f"Reply using:\n/reply {uid} Your message"
     )
 
 
-@bot.message_handler(func=lambda m: m.text == "Support")
-def support_menu(message):
-    STATES[message.from_user.id] = {
-        "step": "support"
-    }
+# ==================================================
+# SHOW LATEST UPDATES
+# ==================================================
 
-    bot.send_message(
-        message.chat.id,
-        "Please send your support message."
-    )
+def show_updates_for_user(message):
+    con = connect()
+
+    rows = con.execute("""
+    SELECT message, created
+    FROM updates
+    ORDER BY id DESC
+    LIMIT 10
+    """).fetchall()
+
+    con.close()
+
+    if not rows:
+        bot.send_message(
+            message.chat.id,
+            "No updates available."
+        )
+        return
+
+    output = "<b>Latest Updates</b>\n\n"
+
+    for row in rows:
+        output += f"{row[1]}\n{row[0]}\n\n"
+
+    bot.send_message(message.chat.id, output)
+
+
+@bot.message_handler(commands=["updates"])
+def show_updates(message):
+    show_updates_for_user(message)
 
 
 # ==================================================
@@ -1196,21 +1624,22 @@ def admin_callback(call):
                 call.message.chat.id,
                 "No pending payments."
             )
-            return
+        else:
+            kb = types.InlineKeyboardMarkup()
 
-        kb = types.InlineKeyboardMarkup()
+            for row in rows:
+                kb.add(
+                    types.InlineKeyboardButton(
+                        f"Payment #{row[0]} - {row[2]}",
+                        callback_data=f"paymentview:{row[0]}"
+                    )
+                )
 
-        for row in rows:
-            kb.add(types.InlineKeyboardButton(
-                f"Payment #{row[0]} - {row[2]}",
-                callback_data=f"paymentview:{row[0]}"
-            ))
-
-        bot.send_message(
-            call.message.chat.id,
-            "<b>Pending Payments</b>",
-            reply_markup=kb
-        )
+            bot.send_message(
+                call.message.chat.id,
+                "<b>Pending Payments</b>",
+                reply_markup=kb
+            )
 
     elif action == "subs":
         con = connect()
@@ -1230,18 +1659,17 @@ def admin_callback(call):
                 call.message.chat.id,
                 "No active subscriptions."
             )
-            return
+        else:
+            output = "<b>Active Subscriptions</b>\n\n"
 
-        output = "<b>Active Subscriptions</b>\n\n"
+            for row in rows:
+                output += (
+                    f"User: <code>{row[0]}</code>\n"
+                    f"Package: {row[1]}\n"
+                    f"Expiry: {row[2]}\n\n"
+                )
 
-        for row in rows:
-            output += (
-                f"User: <code>{row[0]}</code>\n"
-                f"Package: {row[1]}\n"
-                f"Expiry: {row[2]}\n\n"
-            )
-
-        bot.send_message(call.message.chat.id, output)
+            bot.send_message(call.message.chat.id, output)
 
     elif action == "updates":
         bot.send_message(
@@ -1249,11 +1677,229 @@ def admin_callback(call):
             "Send an update using:\n/update Your message"
         )
 
+    elif action == "welcome":
+        STATES[call.from_user.id] = {
+            "step": "edit_welcome"
+        }
+
+        bot.send_message(
+            call.message.chat.id,
+            "Send the new Welcome Message."
+        )
+
+    elif action == "quick":
+        kb = types.InlineKeyboardMarkup()
+
+        kb.row(
+            types.InlineKeyboardButton(
+                "Add Quick Message",
+                callback_data="quick:add"
+            )
+        )
+
+        kb.row(
+            types.InlineKeyboardButton(
+                "View Quick Messages",
+                callback_data="quick:view"
+            )
+        )
+
+        bot.send_message(
+            call.message.chat.id,
+            "<b>Quick Messages Manager</b>",
+            reply_markup=kb
+        )
+
     bot.answer_callback_query(call.id)
 
 
 # ==================================================
-# PAYMENT REVIEW
+# ADMIN EDIT WELCOME MESSAGE
+# ==================================================
+
+@bot.message_handler(
+    func=lambda m: (
+        m.from_user.id in STATES
+        and is_admin(m.from_user.id)
+        and STATES[m.from_user.id].get("step") == "edit_welcome"
+        and bool(m.text)
+    )
+)
+def save_welcome_message(message):
+    welcome = message.text.strip()
+
+    if len(welcome) > 3500:
+        bot.reply_to(
+            message,
+            "Welcome message is too long. Maximum 3500 characters."
+        )
+        return
+
+    con = connect()
+
+    con.execute("""
+    INSERT OR REPLACE INTO bot_settings
+    (setting_key, setting_value)
+    VALUES ('welcome_message', ?)
+    """, (welcome,))
+
+    con.commit()
+    con.close()
+
+    STATES.pop(message.from_user.id, None)
+
+    bot.reply_to(
+        message,
+        "Welcome Message updated successfully."
+    )
+
+
+# ==================================================
+# QUICK MESSAGE CALLBACKS
+# ==================================================
+
+@bot.callback_query_handler(
+    func=lambda c: c.data.startswith("quick:")
+)
+def quick_callback(call):
+    if not is_admin(call.from_user.id):
+        bot.answer_callback_query(call.id, "Access denied.")
+        return
+
+    action = call.data.split(":", 1)[1]
+
+    if action == "add":
+        STATES[call.from_user.id] = {
+            "step": "quick_title"
+        }
+
+        bot.send_message(
+            call.message.chat.id,
+            "Send the Quick Message title."
+        )
+
+    elif action == "view":
+        con = connect()
+
+        rows = con.execute("""
+        SELECT id, title, message
+        FROM quick_messages
+        ORDER BY id DESC
+        """).fetchall()
+
+        con.close()
+
+        if not rows:
+            bot.send_message(
+                call.message.chat.id,
+                "No Quick Messages saved."
+            )
+        else:
+            for row in rows:
+                kb = types.InlineKeyboardMarkup()
+
+                kb.add(
+                    types.InlineKeyboardButton(
+                        "Delete",
+                        callback_data=f"quick:delete:{row[0]}"
+                    )
+                )
+
+                bot.send_message(
+                    call.message.chat.id,
+                    f"<b>{row[1]}</b>\n\n{row[2]}",
+                    reply_markup=kb
+                )
+
+    elif action.startswith("delete:"):
+        try:
+            quick_id = int(action.split(":")[1])
+
+            con = connect()
+
+            con.execute(
+                "DELETE FROM quick_messages WHERE id=?",
+                (quick_id,)
+            )
+
+            con.commit()
+            con.close()
+
+            bot.answer_callback_query(
+                call.id,
+                "Quick Message deleted."
+            )
+
+        except Exception:
+            bot.answer_callback_query(
+                call.id,
+                "Unable to delete message."
+            )
+
+        return
+
+    bot.answer_callback_query(call.id)
+
+
+# ==================================================
+# QUICK MESSAGE TITLE AND CONTENT
+# ==================================================
+
+@bot.message_handler(
+    func=lambda m: (
+        m.from_user.id in STATES
+        and is_admin(m.from_user.id)
+        and STATES[m.from_user.id].get("step") == "quick_title"
+        and bool(m.text)
+    )
+)
+def receive_quick_title(message):
+    STATES[message.from_user.id] = {
+        "step": "quick_content",
+        "title": message.text.strip()
+    }
+
+    bot.reply_to(
+        message,
+        "Now send the Quick Message content."
+    )
+
+
+@bot.message_handler(
+    func=lambda m: (
+        m.from_user.id in STATES
+        and is_admin(m.from_user.id)
+        and STATES[m.from_user.id].get("step") == "quick_content"
+        and bool(m.text)
+    )
+)
+def receive_quick_content(message):
+    uid = message.from_user.id
+    state = STATES[uid]
+
+    con = connect()
+
+    con.execute("""
+    INSERT INTO quick_messages (title, message)
+    VALUES (?, ?)
+    """, (
+        state["title"],
+        message.text.strip()
+    ))
+
+    con.commit()
+    con.close()
+
+    STATES.pop(uid, None)
+
+    bot.reply_to(
+        message,
+        "Quick Message saved successfully."
+    )
+
+
+# ==================================================
+# ADMIN PAYMENT REVIEW
 # ==================================================
 
 @bot.callback_query_handler(
@@ -1264,7 +1910,11 @@ def payment_view(call):
         bot.answer_callback_query(call.id, "Access denied.")
         return
 
-    payment_id = int(call.data.split(":", 1)[1])
+    try:
+        payment_id = int(call.data.split(":", 1)[1])
+    except ValueError:
+        bot.answer_callback_query(call.id, "Invalid payment ID.")
+        return
 
     con = connect()
 
@@ -1308,14 +1958,12 @@ def payment_view(call):
         f"Payment ID: {payment_id}\n"
         f"User ID: <code>{uid}</code>\n"
         f"Package: {package}\n"
-        f"Method: {method}\n"
+        f"Network: {method}\n"
         f"Amount: {amount}\n"
         f"Proof: {proof}\n"
         f"Status: {status}",
         reply_markup=kb
     )
-
-    bot.answer_callback_query(call.id)
 
     if str(proof).startswith("Ag"):
         try:
@@ -1327,6 +1975,12 @@ def payment_view(call):
         except Exception:
             pass
 
+    bot.answer_callback_query(call.id)
+
+
+# ==================================================
+# APPROVE OR REJECT PAYMENT
+# ==================================================
 
 @bot.callback_query_handler(
     func=lambda c: (
@@ -1340,7 +1994,12 @@ def review_payment(call):
         return
 
     action, payment_id_text = call.data.split(":", 1)
-    payment_id = int(payment_id_text)
+
+    try:
+        payment_id = int(payment_id_text)
+    except ValueError:
+        bot.answer_callback_query(call.id, "Invalid payment ID.")
+        return
 
     con = connect()
 
@@ -1362,7 +2021,16 @@ def review_payment(call):
     uid, package, status = row
 
     if action == "approve":
+        if package not in PACKAGES:
+            con.close()
+            bot.answer_callback_query(
+                call.id,
+                "Invalid package."
+            )
+            return
+
         days = PACKAGES[package]["days"]
+        now = datetime.utcnow()
 
         existing = con.execute("""
         SELECT expires
@@ -1370,15 +2038,14 @@ def review_payment(call):
         WHERE user_id=? AND active=1
         """, (uid,)).fetchone()
 
-        now = datetime.utcnow()
-
         if existing:
             try:
                 old_expiry = datetime.fromisoformat(existing[0])
 
                 if old_expiry > now:
                     now = old_expiry
-            except Exception:
+
+            except (ValueError, TypeError):
                 pass
 
         expiry = (now + timedelta(days=days)).isoformat()
@@ -1404,7 +2071,10 @@ def review_payment(call):
             f"Expiry: {expiry}"
         )
 
-        bot.answer_callback_query(call.id, "Payment approved.")
+        bot.answer_callback_query(
+            call.id,
+            "Payment approved."
+        )
 
     else:
         con.execute(
@@ -1421,49 +2091,10 @@ def review_payment(call):
             "Please contact Support if you need help."
         )
 
-        bot.answer_callback_query(call.id, "Payment rejected.")
-
-
-# ==================================================
-# ADMIN SET CRYPTO AMOUNT
-# ==================================================
-
-@bot.message_handler(commands=["setamount"])
-def set_crypto_amount(message):
-    if not is_admin(message.from_user.id):
-        return
-
-    parts = message.text.split()
-
-    if len(parts) != 4:
-        bot.reply_to(
-            message,
-            "Format:\n"
-            "/setamount gold BTC 30\n\n"
-            "Packages: gold, platinum, diamond\n"
-            "Networks: BTC, USDT_TRC20, USDT_BEP20, "
-            "USDT_ERC20, USDC_BEP20, SOL, TRX"
+        bot.answer_callback_query(
+            call.id,
+            "Payment rejected."
         )
-        return
-
-    package = parts[1].lower()
-    method = parts[2].upper()
-    amount = parts[3]
-
-    if package not in PACKAGES or method not in PAYMENTS:
-        bot.reply_to(message, "Invalid package or network.")
-        return
-
-    if not re.fullmatch(r"\d+(\.\d{1,8})?", amount):
-        bot.reply_to(message, "Invalid amount.")
-        return
-
-    CRYPTO_AMOUNTS[(package, method)] = amount
-
-    bot.reply_to(
-        message,
-        f"Amount set: {package.title()} / {method} = {amount}"
-    )
 
 
 # ==================================================
@@ -1486,11 +2117,10 @@ def admin_reply(message):
 
     try:
         uid = int(parts[1])
-        reply_text = parts[2]
 
         bot.send_message(
             uid,
-            "<b>Support Reply</b>\n\n" + reply_text
+            "<b>Support Reply</b>\n\n" + parts[2]
         )
 
         bot.reply_to(message, "Reply sent.")
@@ -1544,7 +2174,7 @@ def broadcast(message):
 
 
 # ==================================================
-# ADMIN UPDATES
+# ADMIN POST UPDATE
 # ==================================================
 
 @bot.message_handler(commands=["update"])
@@ -1594,50 +2224,106 @@ def post_update(message):
 
     bot.reply_to(
         message,
-        f"Update published to {sent} users."
+        f"Update published to {sent} users." )
+    
+# ==================================================
+# HELP COMMAND
+# ==================================================
+
+@bot.message_handler(commands=["help"])
+def help_command(message):
+    bot.send_message(
+        message.chat.id,
+        "<b>Tweek CC Help</b>\n\n"
+        "Use the buttons to navigate the bot.\n\n"
+        "• /start - Start Tweek CC\n"
+        "• /menu - Open main menu\n\n"
+        "For assistance, use Customer Support."
     )
 
 
-@bot.message_handler(commands=["updates"])
-def show_updates(message):
+# ==================================================
+# SUBSCRIPTION STATUS
+# ==================================================
+
+@bot.message_handler(commands=["subscription"])
+def subscription_status(message):
+    uid = message.from_user.id
+
+    sub = get_subscription(uid)
+
+    if not sub:
+        bot.send_message(
+            message.chat.id,
+            "You don't have an active subscription."
+        )
+        return
+
+    package = sub.get("package", "Unknown")
+    expires = sub.get("expires", "Unknown")
+
+    bot.send_message(
+        message.chat.id,
+        "<b>Your Subscription</b>\n\n"
+        f"Package: {package.title()}\n"
+        f"Expires: {expires}"
+    )
+
+
+# ==================================================
+# QUICK MESSAGE LIST COMMAND
+# ==================================================
+
+@bot.message_handler(commands=["quicklist"])
+def quick_list_command(message):
+    if not is_admin(message.from_user.id):
+        return
+
     con = connect()
 
     rows = con.execute("""
-    SELECT message, created
-    FROM updates
+    SELECT id, title, message
+    FROM quick_messages
     ORDER BY id DESC
-    LIMIT 10
     """).fetchall()
 
     con.close()
 
     if not rows:
-        bot.send_message(
-            message.chat.id,
-            "No updates available."
-        )
+        bot.reply_to(message, "No Quick Messages saved.")
         return
 
-    output = "<b>Latest Updates</b>\n\n"
-
     for row in rows:
-        output += f"{row[1]}\n{row[0]}\n\n"
-
-    bot.send_message(message.chat.id, output)
+        bot.send_message(
+            message.chat.id,
+            f"<b>{row[1]}</b>\n\n{row[2]}"
+        )
 
 
 # ==================================================
-# INFO BUTTON
+# TELEGRAM BOT COMMANDS MENU
 # ==================================================
 
-@bot.message_handler(func=lambda m: m.text == "Info")
-def info_button(message):
-    user_info(message)
+def configure_bot_commands():
+    try:
+        bot.set_my_commands([
+            types.BotCommand(
+                "start",
+                "Start Tweek CC"
+            ),
+            types.BotCommand(
+                "menu",
+                "Open main menu"
+            )
+        ])
 
+        logging.info("Bot commands menu configured.")
 
-@bot.message_handler(commands=["info"])
-def info_command(message):
-    user_info(message)
+    except Exception as error:
+        logging.error(
+            "Unable to configure bot commands: %s",
+            error
+        )
 
 
 # ==================================================
@@ -1646,39 +2332,52 @@ def info_command(message):
 
 @app.route("/")
 def home():
-    return "Tweek CC Bot is running."
+    return "Tweek CC is running."
 
 
 @app.route("/health")
 def health():
-    return "OK", 200
+    return {
+        "status": "online",
+        "bot": "Tweek CC"
+    }
 
 
 # ==================================================
-# BOT STARTUP
+# START FLASK SERVER
 # ==================================================
 
-from threading import Thread
+def run_flask():
+    port = int(os.getenv("PORT", "8080"))
+
+    app.run(
+        host="0.0.0.0",
+        port=port,
+        use_reloader=False
+    )
 
 
-def run_bot():
-    logging.info("Tweek CC Bot starting...")
+# ==================================================
+# MAIN STARTUP
+# ==================================================
+
+if __name__ == "__main__":
+
+    logging.info("Starting Tweek CC...")
+
+    init_db()
+
+    configure_bot_commands()
+
+    Thread(
+        target=run_flask,
+        daemon=True
+    ).start()
+
+    logging.info("Tweek CC is now online.")
 
     bot.infinity_polling(
         skip_pending=True,
         timeout=30,
         long_polling_timeout=30
     )
-
-
-if __name__ == "__main__":
-    Thread(
-        target=run_bot,
-        daemon=True
-    ).start()
-
-    port = int(os.getenv("PORT", "8080"))
-
-    app.run(
-        host="0.0.0.0",
-        port=port)
