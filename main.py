@@ -2376,8 +2376,24 @@ def subscription_command(message):
         
 
 
+
 def configure_bot_commands():
     try:
+        # Clear old command scopes
+        bot.delete_my_commands(
+            scope=types.BotCommandScopeDefault()
+        )
+        bot.delete_my_commands(
+            scope=types.BotCommandScopeAllPrivateChats()
+        )
+        bot.delete_my_commands(
+            scope=types.BotCommandScopeAllGroupChats()
+        )
+        bot.delete_my_commands(
+            scope=types.BotCommandScopeAllChatAdministrators()
+        )
+
+        # Public commands
         bot.set_my_commands(
             [
                 types.BotCommand("start", "Start Tweek CC"),
@@ -2394,9 +2410,11 @@ def configure_bot_commands():
                 types.BotCommand("feature11", "Feature 11"),
                 types.BotCommand("feature12", "Feature 12"),
                 types.BotCommand("feature13", "Feature 13"),
-            ]
+            ],
+            scope=types.BotCommandScopeDefault()
         )
 
+        # Admin command - only your Telegram account
         bot.set_my_commands(
             [
                 types.BotCommand("admin", "Open Admin Panel")
@@ -2408,38 +2426,3 @@ def configure_bot_commands():
 
     except Exception as e:
         logging.error(f"Command configuration error: {e}")
-
-
-@app.route("/")
-def home():
-    return "Tweek CC Bot is running!", 200
-
-
-@app.route("/health")
-def health():
-    return "OK", 200
-
-
-def run_flask():
-    port = int(os.getenv("PORT", "8080"))
-    app.run(host="0.0.0.0", port=port)
-
-
-def main():
-    init_db()
-    configure_bot_commands()
-
-    server_thread = Thread(target=run_flask, daemon=True)
-    server_thread.start()
-
-    logging.info("Tweek CC bot is starting...")
-
-    bot.infinity_polling(
-        skip_pending=True,
-        timeout=30,
-        long_polling_timeout=30
-    )
-
-
-if __name__ == "__main__":
-    main()
