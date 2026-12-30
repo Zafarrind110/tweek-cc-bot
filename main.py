@@ -190,6 +190,7 @@ def connect():
     return sqlite3.connect(DB)
 
 
+
 def init_db():
     con = connect()
     cur = con.cursor()
@@ -266,6 +267,12 @@ def init_db():
         message TEXT
     )
     """)
+
+    con.commit()
+    con.close()
+
+
+init_db()
 
     # Default welcome message
 
