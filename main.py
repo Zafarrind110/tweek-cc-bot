@@ -2425,4 +2425,35 @@ def configure_bot_commands():
 
     except Exception as e:
         logging.error(f"Command configuration error: {e}")
+logging.error(f"Command configuration error: {e}")
+# ==================================================
+# BOT STARTUP
+# ==================================================
 
+@app.route("/")
+def health_check():
+    return "Tweek CC Bot is running", 200
+
+
+def start_bot():
+    configure_bot_commands()
+    bot.infinity_polling(
+        skip_pending=True,
+        timeout=30,
+        long_polling_timeout=25
+    )
+
+
+if __name__ == "__main__":
+    from threading import Thread
+
+    Thread(
+        target=start_bot,
+        daemon=True
+    ).start()
+
+    app.run(
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", 8080)),
+        use_reloader=False
+    )
