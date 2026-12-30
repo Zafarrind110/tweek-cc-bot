@@ -2374,32 +2374,30 @@ def subscription_command(message):
     )
 
 
+
+def configure_bot_commands():
+
 def configure_bot_commands():
     try:
         bot.set_my_commands(
-    [
-        types.BotCommand("start", "Start Tweek CC"),
-        types.BotCommand("menu", "Open main menu"),
-        types.BotCommand("admin", "Open Admin Panel")
-    ],
-    scope=types.BotCommandScopeChat(
-        chat_id=ADMIN_ID))
-            types.BotCommand("start", "Start Tweek CC"),
-            types.BotCommand("menu", "Open main menu"),
-            types.BotCommand("bin", "BIN Lookup"),
-            types.BotCommand("info", "User Information"),
-            types.BotCommand("secure3ds", "3D Secure Feature"),
-            types.BotCommand("nonvbv", "2D Non-VBV Feature"),
-            types.BotCommand("massbin", "Mass BIN Lookup"),
-            types.BotCommand("stripe", "Stripe Feature"),
-            types.BotCommand("braintree", "Braintree Feature"),
-            types.BotCommand("upgrade", "Upgrade to VIP"),
-            types.BotCommand("feature9", "Feature 9"),
-            types.BotCommand("feature10", "Feature 10"),
-            types.BotCommand("feature11", "Feature 11"),
-            types.BotCommand("feature12", "Feature 12"),
-            types.BotCommand("feature13", "Feature 13")
-        ])
+            
+                types.BotCommand("start", "Start Tweek CC"),
+                types.BotCommand("menu", "Open main menu"),
+                types.BotCommand("bin", "BIN Lookup"),
+                types.BotCommand("info", "User Information"),
+                types.BotCommand("secure3ds", "3D Secure Feature"),
+                types.BotCommand("nonvbv", "2D Non-VBV Feature"),
+                types.BotCommand("massbin", "Mass BIN Lookup"),
+                types.BotCommand("stripe", "Stripe Feature"),
+                types.BotCommand("upgrade", "Upgrade to VIP"),
+                types.BotCommand("feature9", "Feature 9"),
+                types.BotCommand("feature10", "Feature 10"),
+                types.BotCommand("feature11", "Feature 11"),
+                types.BotCommand("feature12", "Feature 12"),
+                types.BotCommand("feature13", "Feature 13"),
+                types.BotCommand("admin", "Open Admin Panel")
+            ]
+        )
         logging.info("All bot commands configured successfully.")
 
     except Exception as e:
