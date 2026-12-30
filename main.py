@@ -629,8 +629,8 @@ def feature_handler(command, feature):
         elif command == "3D SECURE CARD LOOKUP":
             # 3D SECURE CARD LOOKUP (message)
 
-        elif command == "2d_non_vbv_card_lookup":
-            # 2D CARD LOOKUP(message)
+        elif command == "2d_non_vbv__lookup":
+        Card_lookup(message)
 
         elif command == "Mass CC Checker (Upload .txt file)":
             Mass cc Checker(message)
