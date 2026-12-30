@@ -2376,7 +2376,16 @@ def subscription_command(message):
 
 def configure_bot_commands():
     try:
-        bot.set_my_commands([
+        bot.set_my_commands(
+    [
+        types.BotCommand("start", "Start Tweek CC"),
+        types.BotCommand("menu", "Open main menu"),
+        types.BotCommand("admin", "Open Admin Panel")
+    ],
+    scope=types.BotCommandScopeChat(
+        chat_id=ADMIN_ID
+    )
+        )
             types.BotCommand("start", "Start Tweek CC"),
             types.BotCommand("menu", "Open main menu"),
             types.BotCommand("bin", "BIN Lookup"),
