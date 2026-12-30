@@ -268,12 +268,7 @@ def init_db():
     )
     """)
 
-    con.commit()
-    con.close()
-
-
-init_db()
-
+    
     # Default welcome message
 
     cur.execute("""
@@ -287,6 +282,47 @@ init_db()
         "All tools. All features. One place.\n\n"
         "🚀 Let's get started!"
     ))
+
+    # Default USDT prices for all three USDT networks
+
+    for package, amount in {
+        "gold": "30",
+        "platinum": "120",
+        "diamond": "200"
+    }.items():
+
+        for network in (
+            "USDT_TRC20",
+            "USDT_BEP20",
+            "USDT_ERC20"
+        ):
+
+            cur.execute("""
+            INSERT OR IGNORE INTO crypto_amounts
+            (package, method, amount)
+            VALUES (?, ?, ?)
+            """, (package, network, amount))
+
+    con.commit()
+    con.close()
+
+
+init_db()
+
+
+# ==================================================
+# USER STATE
+# ==================================================
+
+STATES = {}
+
+# ==================================================
+# END OF PART 1
+# ==================================================
+
+# ==================================================
+# USER MANAGEMENT
+# ==================================================
 
     # Default USDT prices for all three USDT networks
 
