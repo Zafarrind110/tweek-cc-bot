@@ -2373,10 +2373,7 @@ def subscription_command(message):
         f"Status: <b>{'Active' if active else 'Inactive'}</b>"
     )
 
-
-
-
-   def configure_bot_commands():
+ def configure_bot_commands():
     try:
         bot.set_my_commands(
             [
@@ -2400,11 +2397,9 @@ def subscription_command(message):
 
         logging.info("All bot commands configured successfully.")
 
-        except Exception as e:
+    except Exception as e:
         logging.error(f"Command configuration error: {e}")
 
-    except Exception as e:
-        logging.exception("Could not configure bot commands: %s", e)
 
 
 @app.route("/")
