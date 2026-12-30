@@ -631,8 +631,8 @@ def feature_handler(command, feature):
 
 if       command == "2d_non_vbv_lookup":
             bin_lookup(message)
-        elif command == "mass_cc_Checker_(Upload .txt file)":
-            Mass cc Checker(message)
+    elif command == "mass_cc_Checker_(Upload .txt file)":
+         Mass cc Checker(message)
 
         elif command == "stripe_auth_card_":
             bot.reply_to(
