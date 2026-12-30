@@ -722,7 +722,7 @@ def feature_handler(command, feature):
         elif command == "stripe_auth_card_":
             bot.reply_to(
                 message,
-                "Stripe Test selected.\y\y"
+                "Stripe Test selected.\n\n"
                 "Only official Stripe test data and a configured "
                 "Stripe account can be used here."
             )
