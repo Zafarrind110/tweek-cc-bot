@@ -2396,12 +2396,11 @@ def configure_bot_commands():
             ]
         )
 
-        logging.info("All bot commands configured successfully.")
+
+                logging.info("All bot commands configured successfully.")
 
     except Exception as e:
         logging.error(f"Command configuration error: {e}")
-
-
 
 @app.route("/")
 def home():
