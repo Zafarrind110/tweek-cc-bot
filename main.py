@@ -730,7 +730,7 @@ def feature_handler(command, feature):
         elif command == "braintree_charge_$1":
             bot.reply_to(
                 message,
-                "Braintree Charge $1 selected.\y\y"
+                "Braintree Charge $1 selected.\n\n"
                 "Only official Braintree test data and a configured "
                 "sandbox account can be used here."
             )
