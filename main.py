@@ -2383,9 +2383,7 @@ def configure_bot_commands():
         types.BotCommand("admin", "Open Admin Panel")
     ],
     scope=types.BotCommandScopeChat(
-        chat_id=ADMIN_ID
-    )
-        )
+        chat_id=ADMIN_ID))
             types.BotCommand("start", "Start Tweek CC"),
             types.BotCommand("menu", "Open main menu"),
             types.BotCommand("bin", "BIN Lookup"),
