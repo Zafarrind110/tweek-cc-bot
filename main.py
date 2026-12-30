@@ -2375,6 +2375,7 @@ def subscription_command(message):
     
         
 
+
 def configure_bot_commands():
     try:
         bot.set_my_commands(
@@ -2393,8 +2394,14 @@ def configure_bot_commands():
                 types.BotCommand("feature11", "Feature 11"),
                 types.BotCommand("feature12", "Feature 12"),
                 types.BotCommand("feature13", "Feature 13"),
-                types.BotCommand("admin", "Open Admin Panel")
             ]
+        )
+
+        bot.set_my_commands(
+            [
+                types.BotCommand("admin", "Open Admin Panel")
+            ],
+            scope=types.BotCommandScopeChat(chat_id=ADMIN_ID)
         )
 
         logging.info("All bot commands configured successfully.")
