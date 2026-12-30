@@ -2376,6 +2376,7 @@ def subscription_command(message):
         
 
 
+
 def configure_bot_commands():
     try:
         # Clear old command scopes
@@ -2425,7 +2426,8 @@ def configure_bot_commands():
 
     except Exception as e:
         logging.error(f"Command configuration error: {e}")
-logging.error(f"Command configuration error: {e}")
+
+
 # ==================================================
 # BOT STARTUP
 # ==================================================
