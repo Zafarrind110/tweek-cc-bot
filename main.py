@@ -2374,9 +2374,10 @@ def subscription_command(message):
     )
     
         
-def configure_bot_commands(): 
+
+def configure_bot_commands():
     try:
-     bot.set_my_commands(
+        bot.set_my_commands(
             [
                 types.BotCommand("start", "Start Tweek CC"),
                 types.BotCommand("menu", "Open main menu"),
@@ -2396,11 +2397,11 @@ def configure_bot_commands():
             ]
         )
 
-
-                logging.info("All bot commands configured successfully.")
+        logging.info("All bot commands configured successfully.")
 
     except Exception as e:
         logging.error(f"Command configuration error: {e}")
+
 
 @app.route("/")
 def home():
@@ -2435,5 +2436,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
