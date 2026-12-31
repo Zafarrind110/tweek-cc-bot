@@ -2415,20 +2415,18 @@ def subscription_command(message):
 
 def configure_bot_commands():
     try:
-        # Clear old command scopes
-        bot.delete_my_commands(
-            scope=types.BotCommandScopeDefault()
-        )
-        bot.delete_my_commands(
-            scope=types.BotCommandScopeAllPrivateChats()
-        )
-        bot.delete_my_commands(
-            scope=types.BotCommandScopeAllGroupChats()
-        )
-        bot.delete_my_commands(
-            scope=types.BotCommandScopeAllChatAdministrators()
-        )
+        # Clear every previously configured command scope.
+        for scope in (
+            types.BotCommandScopeDefault(),
+            types.BotCommandScopeAllPrivateChats(),
+            types.BotCommandScopeAllGroupChats(),
+            types.BotCommandScopeAllChatAdministrators(),
+            types.BotCommandScopeChat(chat_id=ADMIN_ID),
+        ):
+            bot.delete_my_commands(scope=scope)
 
+        # Keep the command menu public-only for everyone.
+        # Admin can still use /admin manually; the handler enforces ADMIN_ID.
         public_commands = [
             types.BotCommand("start", "Start Tweek CC"),
             types.BotCommand("menu", "Open main menu"),
@@ -2443,43 +2441,16 @@ def configure_bot_commands():
             types.BotCommand("killthecard", "Archive card reference (last 4 only)"),
         ]
 
-        # Explicitly set public commands for all private chats.
         bot.set_my_commands(
             public_commands,
             scope=types.BotCommandScopeAllPrivateChats()
         )
-
-        # Keep the default scope public as a fallback.
         bot.set_my_commands(
             public_commands,
             scope=types.BotCommandScopeDefault()
         )
 
-        # Admin chat gets the public commands plus the private admin command.
-        # Chat-specific command scopes override the default command list.
-        bot.set_my_commands(
-            [
-                types.BotCommand("start", "Start Tweek CC"),
-                types.BotCommand("menu", "Open main menu"),
-                types.BotCommand("bin", "BIN Lookup"),
-                types.BotCommand("info", "User Information"),
-                types.BotCommand("secure3ds", "3D Secure Feature"),
-                types.BotCommand("nonvbv", "2D Non-VBV Feature"),
-                types.BotCommand("massbin", "Mass BIN Lookup"),
-                types.BotCommand("stripe", "Stripe Feature"),
-                types.BotCommand("upgrade", "Upgrade to VIP"),
-                types.BotCommand("feature9", "Feature 9"),
-                types.BotCommand("feature10", "Feature 10"),
-                types.BotCommand("feature11", "Feature 11"),
-                types.BotCommand("feature12", "Feature 12"),
-                types.BotCommand("feature13", "Feature 13"),
-                types.BotCommand("killthecard", "Archive card reference (last 4 only)"),
-                types.BotCommand("admin", "Open Admin Panel")
-            ],
-            scope=types.BotCommandScopeChat(chat_id=ADMIN_ID)
-        )
-
-        logging.info("All bot commands configured successfully.")
+        logging.info("Public-only bot commands configured successfully.")
 
     except Exception as e:
         logging.error(f"Command configuration error: {e}")
