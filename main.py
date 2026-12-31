@@ -32,6 +32,9 @@ logging.basicConfig(level=logging.INFO)
 
 DB = "tweek.db"
 
+# Per-user conversation state (support, payment flow, admin forms).
+STATES = {}
+
 # ==================================================
 # 13 FEATURES - ORIGINAL NAMES PRESERVED
 # ==================================================
@@ -308,6 +311,21 @@ def init_db():
 
 
 init_db()
+
+
+def get_welcome_message():
+    """Return the configured welcome text, falling back to a safe default."""
+    con = connect()
+    try:
+        row = con.execute(
+            "SELECT setting_value FROM bot_settings WHERE setting_key = ?",
+            ("welcome_message",)
+        ).fetchone()
+        return row[0] if row and row[0] else (
+            "Welcome to <b>Tweek CC</b>!\\n\\nChoose an option to continue."
+        )
+    finally:
+        con.close()
 
 
 def save_user(user):
