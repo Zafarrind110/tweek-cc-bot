@@ -2423,7 +2423,7 @@ def configure_bot_commands():
             types.BotCommand("menu", "Open main menu"),
             types.BotCommand("bin", "BIN Lookup"),
             types.BotCommand("info", "User Information"),
-            types.BotCommand("upgrade", upgrade to premium"),
+            types.BotCommand("upgrade", "upgrade to premium"),
             types.BotCommand("braintree", "Braintree Charge $1"),
             types.BotCommand("secure3ds", "Card Lookup"),
             types.BotCommand("vbv_nonvbv", "CHECK BIN LOOKUP"),
