@@ -303,64 +303,12 @@ def init_db():
             VALUES (?, ?, ?)
             """, (package, network, amount))
 
-    con.commit()
+        con.commit()
     con.close()
 
 
 init_db()
 
-
-# ==================================================
-# USER STATE
-# ==================================================
-
-STATES = {}
-
-# ==================================================
-# END OF PART 1
-# ==================================================
-
-# ==================================================
-# USER MANAGEMENT
-# ==================================================
-
-    # Default USDT prices for all three USDT networks
-
-    for package, amount in {
-        "gold": "30",
-        "platinum": "120",
-        "diamond": "200"
-    }.items():
-
-        for network in (
-            "USDT_TRC20",
-            "USDT_BEP20",
-            "USDT_ERC20"
-        ):
-
-            cur.execute("""
-            INSERT OR IGNORE INTO crypto_amounts
-            (package, method, amount)
-            VALUES (?, ?, ?)
-            """, (package, network, amount))
-
-    con.commit()
-    con.close()
-
-
-# ==================================================
-# USER STATE
-# ==================================================
-
-STATES = {}
-
-# ==================================================
-# END OF PART 1
-# ==================================================
-
-# ==================================================
-# USER MANAGEMENT
-# ==================================================
 
 def save_user(user):
     con = connect()
@@ -454,30 +402,6 @@ def has_access(user_id, feature_index):
     if package not in PACKAGES:
         return False
 
-    allowed = PACKAGES[package]["features"]
-
-    return feature_index < allowed
-
-
-# ==================================================
-# WELCOME MESSAGE
-# ==================================================
-
-def get_welcome_message():
-    con = connect()
-
-    row = con.execute("""
-    SELECT setting_value
-    FROM bot_settings
-    WHERE setting_key='welcome_message'
-    """).fetchone()
-
-    con.close()
-
-    if row:
-        return row[0]
-
-    return "🔥 <b>We're Back Again!</b>\n\nWelcome to <b>Tweek CC</b> 😎"
 
 
 # ==================================================
