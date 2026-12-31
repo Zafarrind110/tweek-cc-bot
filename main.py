@@ -402,6 +402,7 @@ def has_access(user_id, feature_index):
     if package not in PACKAGES:
         return False
 
+    return feature_index < PACKAGES[package]["features"]
 
 
 # ==================================================
@@ -1546,6 +1547,7 @@ def updates_command(message):
 
 @bot.message_handler(commands=["support"])
 def support_command(message):
+    save_user(message.from_user)
     STATES[message.from_user.id] = {
         "step": "support"
     }
@@ -2291,7 +2293,7 @@ def mass_bin_lookup(message):
 
 @bot.message_handler(commands=["help"])
 def help_command(message):
-    save_user(message)
+    save_user(message.from_user)
     text = (
         "<b>🔥 Tweek CC - Help Center</b>\n\n"
         "Use the commands below:\n\n"
@@ -2308,7 +2310,7 @@ def help_command(message):
 
 @bot.message_handler(commands=["subscription"])
 def subscription_command(message):
-    save_user(message)
+    save_user(message.from_user)
     sub = get_subscription(message.from_user.id)
 
     if not sub:
@@ -2319,11 +2321,12 @@ def subscription_command(message):
         )
         return
 
-    package, expires, active = sub
+    package = sub["package"]
+    expires = sub["expires"]
 
     try:
         expiry_date = datetime.fromisoformat(expires)
-        if expiry_date <= datetime.now():
+        if expiry_date <= datetime.utcnow():
             bot.send_message(
                 message.chat.id,
                 "Your subscription has expired."
@@ -2337,7 +2340,7 @@ def subscription_command(message):
         f"<b>💎 Your Subscription</b>\n\n"
         f"Package: <b>{package}</b>\n"
         f"Expires: <b>{expires}</b>\n"
-        f"Status: <b>{'Active' if active else 'Inactive'}</b>"
+        "Status: <b>Active</b>"
     )
     
         
