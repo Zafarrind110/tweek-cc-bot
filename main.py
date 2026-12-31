@@ -428,27 +428,20 @@ def has_access(user_id, feature_index):
 # ==================================================
 
 def main_keyboard():
+    # Keep the persistent home keyboard simple: exactly four buttons.
     kb = types.ReplyKeyboardMarkup(
         resize_keyboard=True,
         row_width=2
     )
 
     kb.row(
-        types.KeyboardButton("Start Tweek CC"),
-        types.KeyboardButton("Open main menu")
+        types.KeyboardButton("🚀 Start Tweek CC"),
+        types.KeyboardButton("📋 Main Menu")
     )
-
-    for i in range(0, len(FEATURES), 2):
-        buttons = [
-            types.KeyboardButton(FEATURES[i])
-        ]
-
-        if i + 1 < len(FEATURES):
-            buttons.append(
-                types.KeyboardButton(FEATURES[i + 1])
-            )
-
-        kb.row(*buttons)
+    kb.row(
+        types.KeyboardButton("💳 Payment"),
+        types.KeyboardButton("🎧 Support")
+    )
 
     return kb
 
@@ -623,8 +616,9 @@ def open_main_menu(message):
     func=lambda m: (
         bool(m.text)
         and m.text in (
-            ["Start Tweek CC", "Open main menu",
-             "Back to features"]
+            ["🚀 Start Tweek CC", "📋 Main Menu", "💳 Payment", "🎧 Support",
+             "Start Tweek CC", "Open main menu", "Payment options",
+             "Customer support", "Back to features"]
             + FEATURES
             + [
                 "Browse packages",
@@ -643,14 +637,14 @@ def keyboard_button_handler(message):
 
     text = message.text
 
-    if text == "Start Tweek CC":
+    if text in ("🚀 Start Tweek CC", "Start Tweek CC"):
         bot.send_message(
             message.chat.id,
             get_welcome_message(),
             reply_markup=main_keyboard()
         )
 
-    elif text == "Open main menu":
+    elif text in ("📋 Main Menu", "Open main menu"):
         bot.send_message(
             message.chat.id,
             "<b>Tweek CC Main Menu</b>\n\nChoose an option:",
@@ -674,7 +668,7 @@ def keyboard_button_handler(message):
             reply_markup=packages_keyboard()
         )
 
-    elif text == "Payment options":
+    elif text in ("💳 Payment", "Payment options"):
         bot.send_message(
             message.chat.id,
             "Select a package first:",
@@ -700,7 +694,7 @@ def keyboard_button_handler(message):
     elif text == "Latest updates":
         show_updates_for_user(message)
 
-    elif text == "Customer support":
+    elif text in ("🎧 Support", "Customer support"):
         STATES[message.from_user.id] = {
             "step": "support"
         }
