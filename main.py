@@ -19,7 +19,7 @@ from telebot import types
 # ==================================================
 
 TOKEN = os.getenv("BOT_TOKEN", "")
-ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
+ADMIN_ID = 6496219198  # Owner account: @WorldwideZone1
 
 if not TOKEN or not ADMIN_ID:
     raise RuntimeError(
