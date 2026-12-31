@@ -54,6 +54,7 @@ Feature 10
 Feature 11
 Feature 12
 Feature 13
+Kill the Card
 """
 
 FEATURES = [
@@ -62,7 +63,7 @@ FEATURES = [
     if x.strip()
 ]
 
-if len(FEATURES) != 13:
+if len(FEATURES) != 14:
     raise RuntimeError("Exactly 13 feature names are required.")
 
 # Short commands for feature buttons
@@ -80,7 +81,8 @@ COMMANDS = {
     "feature10": "Feature 10",
     "feature11": "Feature 11",
     "feature12": "Feature 12",
-    "feature13": "Feature 13"
+    "feature13": "Feature 13",
+    "killthecard": "Kill the Card"
 }
 
 # ==================================================
@@ -104,7 +106,7 @@ PACKAGES = {
         "name": "Diamond",
         "days": 365,
         "price": "$200",
-        "features": 13
+        "features": 14
     }
 }
 
@@ -244,6 +246,17 @@ def init_db():
     CREATE TABLE IF NOT EXISTS updates (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         message TEXT,
+        created TEXT
+    )
+    """)
+
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS killed_card_refs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        label TEXT NOT NULL,
+        last4 TEXT NOT NULL,
+        status TEXT DEFAULT 'archived',
         created TEXT
     )
     """)
@@ -560,7 +573,8 @@ FEATURE_COMMANDS = {
     "Feature 10": "/feature10",
     "Feature 11": "/feature11",
     "Feature 12": "/feature12",
-    "Feature 13": "/feature13"
+    "Feature 13": "/feature13",
+    "Kill the Card": "/killthecard"
 }
 
 
@@ -732,6 +746,41 @@ def feature_index(feature_name):
         return -1
 
 
+def archive_card_reference(message):
+    """Archive a non-sensitive card reference; never accept full card data."""
+    parts = (message.text or "").split()
+    if len(parts) != 3:
+        bot.reply_to(
+            message,
+            "Usage: <code>/killthecard label last4</code>\n"
+            "Example: <code>/killthecard sample 1234</code>\n\n"
+            "Only a label and the last 4 digits are saved. Never send a full card number, CVV, PIN, or expiry."
+        )
+        return
+
+    label = parts[1][:40]
+    last4 = parts[2]
+    if not label or not re.fullmatch(r"\d{4}", last4):
+        bot.reply_to(message, "Please provide a short label and exactly 4 digits for the last-four reference.")
+        return
+
+    con = connect()
+    try:
+        con.execute(
+            "INSERT INTO killed_card_refs (user_id, label, last4, status, created) VALUES (?, ?, ?, ?, ?)",
+            (message.from_user.id, label, last4, "archived", datetime.now().isoformat(timespec="seconds"))
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    bot.reply_to(
+        message,
+        f"Archived reference <b>{label}</b> ending in <code>{last4}</code>.\n"
+        "This only saves an inactive reference in this bot; it does not block or deactivate a bank-issued card."
+    )
+
+
 def run_feature(message, feature_name):
     uid = message.from_user.id
     index = feature_index(feature_name)
@@ -746,10 +795,13 @@ def run_feature(message, feature_name):
         )
         return
 
-    # Safe informational feature handling.
+    # Safe informational/archive feature handling only.
     # No live card testing, authorization or charging.
 
-    if feature_name == "BIN Lookup":
+    if feature_name == "Kill the Card":
+        archive_card_reference(message)
+
+    elif feature_name == "BIN Lookup":
         bin_lookup(message)
 
     elif feature_name == "Info":
@@ -1010,7 +1062,8 @@ def massbin_command(message):
     "feature10",
     "feature11",
     "feature12",
-    "feature13"
+    "feature13",
+    "killthecard"
 ])
 def safe_feature_placeholder(message):
     command = message.text.split()[0].replace("/", "").lower()
@@ -2393,6 +2446,7 @@ def configure_bot_commands():
                 types.BotCommand("feature11", "Feature 11"),
                 types.BotCommand("feature12", "Feature 12"),
                 types.BotCommand("feature13", "Feature 13"),
+                types.BotCommand("killthecard", "Archive card reference (last 4 only)"),
             ],
             scope=types.BotCommandScopeDefault()
         )
