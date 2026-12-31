@@ -2310,7 +2310,7 @@ def help_command(message):
 
 @bot.message_handler(commands=["subscription"])
 def subscription_command(message):
-    save_user(message)
+    save_user(message.from_user)
     sub = get_subscription(message.from_user.id)
 
     if not sub:
