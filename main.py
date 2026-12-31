@@ -2417,19 +2417,19 @@ def subscription_command(message):
 
 def configure_bot_commands():
     try:
-        # Restore the original public command menu (safe commands only).
+        # Restore the original public command menu ( All commands ).
         public_commands = [
             types.BotCommand("start", "Start Tweek CC"),
             types.BotCommand("menu", "Open main menu"),
             types.BotCommand("bin", "BIN Lookup"),
             types.BotCommand("info", "User Information"),
-            types.BotCommand("massbin", "Mass BIN Lookup"),
-            types.BotCommand("upgrade", "Upgrade to VIP"),
-            types.BotCommand("feature9", "Feature 9"),
-            types.BotCommand("feature10", "Feature 10"),
-            types.BotCommand("feature11", "Feature 11"),
-            types.BotCommand("feature12", "Feature 12"),
-            types.BotCommand("feature13", "Feature 13"),
+            types.BotCommand("ccmass", "Mass CC Checker"),
+            types.BotCommand("ba", "Braintree Charge $1"),
+            types.BotCommand("3D Secure", "Card Lookup"),
+            types.BotCommand("VBV/NON VBV", "CHECK BIN LOOKUP"),
+            types.BotCommand("cc Check", "Stripe Auth Card"),
+            types.BotCommand("ccmass", "Mass CC Checker (Upload .txt file)"),
+            types.BotCommand("cvv", "Stripe Charge 1$ Refund"),
             types.BotCommand("killthecard", "Archive card reference (last 4 only)"),
         ]
 
