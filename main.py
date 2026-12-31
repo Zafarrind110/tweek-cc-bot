@@ -1276,10 +1276,12 @@ def select_payment_method(call):
         f"Amount: <code>{amount_text}</code>\n\n"
         "<b>Wallet Address:</b>\n"
         f"<code>{address}</code>\n\n"
-        "Send the payment to this address and submit "
-        "your transaction proof here.\n\n"
-        "Payment will be reviewed by Admin. "
-        "It is not automatically verified."
+        "<b>Complete Your Payment</b> 💎\n\n"
+        f"Send <b>{amount_text} {network_name}</b> to the wallet address above "
+        "and submit your transaction proof here.\n\n"
+        "Once your payment is confirmed, your "
+        f"<b>{PACKAGES[package]['name']} access will be activated.</b> 🔥\n\n"
+        "No waiting around — complete your payment and unlock your access!"
     )
 
     bot.send_message(
