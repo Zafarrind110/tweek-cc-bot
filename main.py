@@ -2417,30 +2417,35 @@ def subscription_command(message):
 
 def configure_bot_commands():
     try:
-        # Clear every previously configured command scope.
-        for scope in (
-            types.BotCommandScopeDefault(),
-            types.BotCommandScopeAllPrivateChats(),
-            types.BotCommandScopeAllGroupChats(),
-            types.BotCommandScopeAllChatAdministrators(),
-            types.BotCommandScopeChat(chat_id=ADMIN_ID),
-        ):
-            bot.delete_my_commands(scope=scope)
-
-        # Keep the command menu public-only for everyone.
-        # Admin can still use /admin manually; the handler enforces ADMIN_ID.
+        # Public commands: preserve existing names and restore safe commands
+        # that were omitted from the Telegram command menu.
         public_commands = [
             types.BotCommand("start", "Start Tweek CC"),
             types.BotCommand("menu", "Open main menu"),
             types.BotCommand("bin", "BIN Lookup"),
             types.BotCommand("info", "User Information"),
+            types.BotCommand("massbin", "Mass BIN Lookup"),
             types.BotCommand("upgrade", "Upgrade to VIP"),
+            types.BotCommand("subscription", "Subscription status"),
+            types.BotCommand("support", "Contact support"),
+            types.BotCommand("updates", "Latest updates"),
+            types.BotCommand("help", "Help and commands"),
             types.BotCommand("feature9", "Feature 9"),
             types.BotCommand("feature10", "Feature 10"),
             types.BotCommand("feature11", "Feature 11"),
             types.BotCommand("feature12", "Feature 12"),
             types.BotCommand("feature13", "Feature 13"),
             types.BotCommand("killthecard", "Archive card reference (last 4 only)"),
+        ]
+
+        # Admin-only commands are added only in the owner's private scope.
+        admin_commands = public_commands + [
+            types.BotCommand("admin", "Open admin panel"),
+            types.BotCommand("setamount", "Set crypto payment amount"),
+            types.BotCommand("amounts", "View crypto payment amounts"),
+            types.BotCommand("reply", "Reply to a support ticket"),
+            types.BotCommand("broadcast", "Send an announcement"),
+            types.BotCommand("update", "Manage bot updates"),
         ]
 
         bot.set_my_commands(
@@ -2451,8 +2456,12 @@ def configure_bot_commands():
             public_commands,
             scope=types.BotCommandScopeDefault()
         )
+        bot.set_my_commands(
+            admin_commands,
+            scope=types.BotCommandScopeChat(chat_id=ADMIN_ID)
+        )
 
-        logging.info("Public-only bot commands configured successfully.")
+        logging.info("Public and owner-only bot commands configured successfully.")
 
     except Exception as e:
         logging.error(f"Command configuration error: {e}")
