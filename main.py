@@ -2429,25 +2429,29 @@ def configure_bot_commands():
             scope=types.BotCommandScopeAllChatAdministrators()
         )
 
-        # Public commands
+        public_commands = [
+            types.BotCommand("start", "Start Tweek CC"),
+            types.BotCommand("menu", "Open main menu"),
+            types.BotCommand("bin", "BIN Lookup"),
+            types.BotCommand("info", "User Information"),
+            types.BotCommand("upgrade", "Upgrade to VIP"),
+            types.BotCommand("feature9", "Feature 9"),
+            types.BotCommand("feature10", "Feature 10"),
+            types.BotCommand("feature11", "Feature 11"),
+            types.BotCommand("feature12", "Feature 12"),
+            types.BotCommand("feature13", "Feature 13"),
+            types.BotCommand("killthecard", "Archive card reference (last 4 only)"),
+        ]
+
+        # Explicitly set public commands for all private chats.
         bot.set_my_commands(
-            [
-                types.BotCommand("start", "Start Tweek CC"),
-                types.BotCommand("menu", "Open main menu"),
-                types.BotCommand("bin", "BIN Lookup"),
-                types.BotCommand("info", "User Information"),
-                types.BotCommand("secure3ds", "3D Secure Feature"),
-                types.BotCommand("nonvbv", "2D Non-VBV Feature"),
-                types.BotCommand("massbin", "Mass BIN Lookup"),
-                types.BotCommand("stripe", "Stripe Feature"),
-                types.BotCommand("upgrade", "Upgrade to VIP"),
-                types.BotCommand("feature9", "Feature 9"),
-                types.BotCommand("feature10", "Feature 10"),
-                types.BotCommand("feature11", "Feature 11"),
-                types.BotCommand("feature12", "Feature 12"),
-                types.BotCommand("feature13", "Feature 13"),
-                types.BotCommand("killthecard", "Archive card reference (last 4 only)"),
-            ],
+            public_commands,
+            scope=types.BotCommandScopeAllPrivateChats()
+        )
+
+        # Keep the default scope public as a fallback.
+        bot.set_my_commands(
+            public_commands,
             scope=types.BotCommandScopeDefault()
         )
 
