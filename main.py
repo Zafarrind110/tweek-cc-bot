@@ -4,6 +4,7 @@ import re
 import io
 import sqlite3
 import logging
+import time
 import requests
 import qrcode
 import telebot
@@ -2421,11 +2422,22 @@ def health_check():
 
 def start_bot():
     configure_bot_commands()
-    bot.infinity_polling(
-        skip_pending=True,
-        timeout=30,
-        long_polling_timeout=25
-    )
+
+    # A rolling deployment can briefly overlap the old container.
+    # Retry Telegram polling if the first getUpdates request gets a 409.
+    while True:
+        try:
+            logging.info("Starting Telegram polling...")
+            bot.infinity_polling(
+                skip_pending=True,
+                timeout=30,
+                long_polling_timeout=25
+            )
+            logging.warning("Telegram polling stopped; retrying in 10 seconds.")
+        except Exception as error:
+            logging.exception("Telegram polling failed; retrying in 10 seconds: %s", error)
+
+        time.sleep(10)
 
 
 if __name__ == "__main__":
